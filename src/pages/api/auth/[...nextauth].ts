@@ -8,7 +8,7 @@ export const authOptions: NextAuthOptions = {
       name: "Credentials",
       credentials: {
         email: { label: "Email", type: "text" },
-        password: { label: "Password", type: "password" },
+        password: { label: "Пароль", type: "password" },
       },
       async authorize(credentials, req) {
         if (!credentials) {

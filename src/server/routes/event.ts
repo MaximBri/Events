@@ -1,7 +1,7 @@
-import { CreateEventSchema, JoinEventSchema } from "@/shared/api";
-import { prisma } from "../db";
-import { isAuth, procedure, router } from "../trpc";
-import { z } from "zod";
+import { CreateEventSchema, JoinEventSchema } from '@/shared/api'
+import { prisma } from '../db'
+import { isAuth, procedure, router } from '../trpc'
+import { z } from 'zod'
 
 export const eventRouter = router({
   findMany: procedure.query(async ({ ctx: { user } }) => {
@@ -9,12 +9,12 @@ export const eventRouter = router({
       include: {
         participations: true,
       },
-    });
+    })
 
     return events.map(({ participations, ...event }) => ({
       ...event,
       isJoined: participations.some(({ userId }) => userId === user?.id),
-    }));
+    }))
   }),
   findUnique: procedure
     .input(
@@ -27,9 +27,11 @@ export const eventRouter = router({
       return prisma.event.findUnique({
         where: input,
         select: {
+          id: true,
           title: true,
           description: true,
           date: true,
+          authorId: true,
           participations: {
             select: {
               user: {
@@ -40,7 +42,7 @@ export const eventRouter = router({
             },
           },
         },
-      });
+      })
     }),
   create: procedure
     .input(CreateEventSchema)
@@ -51,7 +53,7 @@ export const eventRouter = router({
           authorId: user.id,
           ...input,
         },
-      });
+      })
     }),
   join: procedure
     .input(JoinEventSchema)
@@ -62,6 +64,46 @@ export const eventRouter = router({
           eventId: input.id,
           userId: user.id,
         },
-      });
+      })
     }),
-});
+  leave: procedure
+    .input(JoinEventSchema)
+    .use(isAuth)
+    .mutation(({ input, ctx: { user } }) => {
+      return prisma.participation.delete({
+        where: {
+          userId_eventId: {
+            eventId: input.id,
+            userId: user.id,
+          },
+        },
+      })
+    }),
+  update: procedure
+    .input(
+      z.object({
+        id: z.number(),
+        title: z.string().min(1),
+        description: z.string().optional(),
+        date: z.coerce.date(),
+      })
+    )
+    .use(isAuth)
+    .mutation(async ({ input, ctx: { user } }) => {
+      const { id, ...updateData } = input
+
+      const event = await prisma.event.findUnique({
+        where: { id },
+        select: { authorId: true },
+      })
+
+      if (!event || event.authorId !== user.id) {
+        throw new Error('Нет прав для редактирования этого события')
+      }
+
+      return prisma.event.update({
+        where: { id },
+        data: updateData,
+      })
+    }),
+})
